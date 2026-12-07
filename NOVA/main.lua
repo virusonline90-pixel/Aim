@@ -1,7 +1,7 @@
 -- NOVA/main.lua — orquestrador remoto
--- Run: loadstring(game:HttpGet(BASE .. "main.lua"))()
+-- Run: loadstring(game:HttpGet("https://raw.githubusercontent.com/virusonline90-pixel/Aim/refs/heads/main/NOVA/main.lua"))()
 
-local BASE_URL = "https://raw.githubusercontent.com/SEU_USER/SEU_REPO/main/NOVA/"
+local BASE_URL = "https://raw.githubusercontent.com/virusonline90-pixel/Aim/refs/heads/main/NOVA/"
 
 local FILES = {
     "config",
@@ -24,8 +24,6 @@ if getgenv().NOVA_Unload then
 end
 getgenv().NOVA = nil
 
--- Cache em memória: se o executor tem cache de HttpGet, a 2ª execução é instantânea.
--- Se preferir sempre baixar fresco, troque `syn.request` por `game:HttpGet`.
 local function fetch(url)
     local body
     if syn and syn.request then
