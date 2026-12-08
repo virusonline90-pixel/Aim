@@ -1,4 +1,4 @@
--- NOVA/aim.lua — silent aim com target lock, prioridade e predição
+-- NOVA/aim.lua — silent aim (mouse + HRP CFrame + câmera)
 local Players   = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
@@ -130,32 +130,75 @@ local function pickTarget()
     return best
 end
 
+-- CFrames derivados do alvo, usados pelos hooks
+local function hitCFrame()
+    local camPos = Workspace.CurrentCamera.CFrame.Position
+    local dir = aimPosition - camPos
+    if dir.Magnitude < 0.001 then return CFrame.new(aimPosition) end
+    return CFrame.new(aimPosition, aimPosition + dir)
+end
+
+local function originCFrame()
+    local camPos = Workspace.CurrentCamera.CFrame.Position
+    local dir = aimPosition - camPos
+    if dir.Magnitude < 0.001 then return Workspace.CurrentCamera.CFrame end
+    return CFrame.lookAt(camPos, aimPosition)
+end
+
+local function unitRay()
+    local camPos = Workspace.CurrentCamera.CFrame.Position
+    local dir = aimPosition - camPos
+    if dir.Magnitude < 0.001 then return Ray.new(camPos, Vector3.new(0,0,-1)) end
+    return Ray.new(camPos, dir.Unit)
+end
+
+-- Devolve o HRP do jogador local quando ele existe, senão nil.
+local function localHRP()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("HumanoidRootPart")
+end
+
+-- __index: mouse + HRP CFrame
 local oldIndex
 oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
-    if self == mouse and State.silentAim and aimPosition then
-        if key == "Hit" then
-            return CFrame.new(aimPosition)
-        elseif key == "Target" then
-            return target
-        elseif key == "UnitRay" then
-            local camera = Workspace.CurrentCamera
-            local origin = camera.CFrame.Position
-            return Ray.new(origin, (aimPosition - origin).Unit)
-        elseif key == "Origin" then
-            return Workspace.CurrentCamera.CFrame
+    if State.silentAim and aimPosition then
+        if self == mouse then
+            if key == "Hit" then
+                return hitCFrame()
+            elseif key == "Target" then
+                return target
+            elseif key == "UnitRay" then
+                return unitRay()
+            elseif key == "Origin" then
+                return originCFrame()
+            end
+        end
+
+        -- Skill que lê hrp.CFrame.LookVector / .Position / etc.
+        -- Intercepta só o HRP do jogador local. Leitura silenciosa: renderer
+        -- do Roblox usa estado interno, não __index, então o boneco não gira.
+        if key == "CFrame"
+            and typeof(self) == "Instance"
+            and self:IsA("BasePart")
+            and self.Name == "HumanoidRootPart" then
+            local hrp = localHRP()
+            if hrp and self == hrp then
+                return CFrame.lookAt(self.Position, aimPosition)
+            end
         end
     end
     return oldIndex(self, key)
 end))
 
+-- __namecall: Camera:ScreenPointToRay / ViewportPointToRay
 local oldNamecall
 oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
     if not internalCall and State.silentAim and aimPosition then
         local method = getnamecallmethod()
         if (method == "ScreenPointToRay" or method == "ViewportPointToRay")
             and self == Workspace.CurrentCamera then
-            local origin = self.CFrame.Position
-            return Ray.new(origin, (aimPosition - origin).Unit)
+            return unitRay()
         end
     end
     return oldNamecall(self, ...)
