@@ -12,6 +12,10 @@ function N.render(category)
         N.Toggle("Wall Check","wallCheck")
         N.Toggle("Predictive","predictive")
 
+        N.Label("SKILL HOOKS",11,Theme.Muted)
+        N.Toggle("Hook Remote","hookRemote")
+        N.Toggle("Expand Hitbox","expandHitbox")
+
         N.Dropdown("TARGET PART","targetPart",{
             "Head","HumanoidRootPart","UpperTorso"
         })
