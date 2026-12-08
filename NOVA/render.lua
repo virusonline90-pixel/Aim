@@ -12,7 +12,8 @@ function N.render(category)
         N.Toggle("Wall Check","wallCheck")
         N.Toggle("Predictive","predictive")
 
-        N.Label("SKILL HOOKS",11,Theme.Muted)
+        N.Label("TARGETING",11,Theme.Muted)
+        N.Toggle("Respect FOV Circle","fovMode")
         N.Toggle("Hook Remote","hookRemote")
         N.Toggle("Expand Hitbox","expandHitbox")
 
@@ -23,6 +24,7 @@ function N.render(category)
             "Center","Distance","Health"
         })
         N.Slider("Target Lock","targetLock",0,60)
+        N.Slider("Max Distance","maxDistance",100,2000)
 
     elseif category == "ESP" then
         N.Label("ESP SETTINGS",14,Theme.Purple)
