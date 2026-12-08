@@ -29,7 +29,7 @@ N.State = {
     frameTime       = false,
     fpsPosition     = "Top Left",
 
-    compact         = false,
+    compact         = true,
     floatingButton  = true,
     theme           = "Purple Dark",
 }
