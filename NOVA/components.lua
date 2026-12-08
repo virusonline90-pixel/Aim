@@ -31,7 +31,7 @@ function N.Toggle(name, key, onChange)
     local state = State[key] == true
 
     local row = Create("Frame", {
-        Size = UDim2.new(1,-3,0,39),
+        Size = UDim2.new(1,-3,0,33),
         BackgroundColor3 = Theme.Panel,
         BorderSizePixel = 0
     }, N.Content)
@@ -74,7 +74,7 @@ function N.Slider(name, key, minimum, maximum, onChange)
     local valueLabel = N.Label(name .. ": " .. current, 11, Theme.Muted, 23)
 
     local bar = Create("Frame", {
-        Size = UDim2.new(1,-3,0,9),
+        Size = UDim2.new(1,-3,0,7),
         BackgroundColor3 = Theme.Button,
         BorderSizePixel = 0
     }, N.Content)
