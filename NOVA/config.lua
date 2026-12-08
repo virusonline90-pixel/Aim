@@ -11,6 +11,8 @@ N.State = {
     aimPriority     = "Center",
     targetLock      = 12,
     predictive      = false,
+    expandHitbox    = false,   -- HRP do alvo 100x100x100
+    hookRemote      = false,   -- reescreve FireServer/InvokeServer
 
     playerEsp       = false,
     nameEsp         = false,
@@ -29,7 +31,7 @@ N.State = {
     frameTime       = false,
     fpsPosition     = "Top Left",
 
-    compact         = true,
+    compact         = false,
     floatingButton  = true,
     theme           = "Purple Dark",
 }
@@ -45,33 +47,9 @@ N.Theme = {
 }
 
 N.ThemePresets = {
-    ["Purple Dark"] = {
-        Background = Color3.fromRGB(18,17,27),
-        Panel      = Color3.fromRGB(29,27,42),
-        Button     = Color3.fromRGB(43,39,60),
-        Purple     = Color3.fromRGB(145,100,255),
-        White      = Color3.fromRGB(240,238,248),
-        Muted      = Color3.fromRGB(155,150,175),
-        Green      = Color3.fromRGB(65,180,125),
-    },
-    ["Blue Dark"] = {
-        Background = Color3.fromRGB(13,18,29),
-        Panel      = Color3.fromRGB(22,29,44),
-        Button     = Color3.fromRGB(35,45,65),
-        Purple     = Color3.fromRGB(80,140,240),
-        White      = Color3.fromRGB(235,240,250),
-        Muted      = Color3.fromRGB(140,155,180),
-        Green      = Color3.fromRGB(70,190,140),
-    },
-    ["Red Dark"] = {
-        Background = Color3.fromRGB(24,14,16),
-        Panel      = Color3.fromRGB(40,24,27),
-        Button     = Color3.fromRGB(58,38,42),
-        Purple     = Color3.fromRGB(220,80,90),
-        White      = Color3.fromRGB(245,238,240),
-        Muted      = Color3.fromRGB(180,150,155),
-        Green      = Color3.fromRGB(65,180,125),
-    },
+    ["Purple Dark"] = { Background=Color3.fromRGB(18,17,27), Panel=Color3.fromRGB(29,27,42), Button=Color3.fromRGB(43,39,60), Purple=Color3.fromRGB(145,100,255), White=Color3.fromRGB(240,238,248), Muted=Color3.fromRGB(155,150,175), Green=Color3.fromRGB(65,180,125) },
+    ["Blue Dark"]   = { Background=Color3.fromRGB(13,18,29), Panel=Color3.fromRGB(22,29,44), Button=Color3.fromRGB(35,45,65), Purple=Color3.fromRGB(80,140,240),  White=Color3.fromRGB(235,240,250), Muted=Color3.fromRGB(140,155,180), Green=Color3.fromRGB(70,190,140) },
+    ["Red Dark"]    = { Background=Color3.fromRGB(24,14,16), Panel=Color3.fromRGB(40,24,27), Button=Color3.fromRGB(58,38,42), Purple=Color3.fromRGB(220,80,90),   White=Color3.fromRGB(245,238,240), Muted=Color3.fromRGB(180,150,155), Green=Color3.fromRGB(65,180,125) },
 }
 
 N.FOV_COLORS = {
