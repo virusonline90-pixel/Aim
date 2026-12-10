@@ -14,6 +14,10 @@ function N.Create(class, properties, parent)
         object[property] = value
     end
     object.Parent = parent
+    if parent ~= nil and parent == N.Content and object:IsA("GuiObject") then
+        N.contentOrder = (N.contentOrder or 0) + 1
+        object.LayoutOrder = N.contentOrder
+    end
     return object
 end
 

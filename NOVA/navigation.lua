@@ -12,9 +12,10 @@ local categories = {
 
 N.selectedButton = nil
 
-for _, item in ipairs(categories) do
+for i, item in ipairs(categories) do
     local button = N.Create("TextButton",{
-        Size = UDim2.new(1,-12,0,48),
+        Size = UDim2.new(1,-12,0,40),
+        LayoutOrder = i,
         BackgroundColor3 = Theme.Button,
         Text = item[1],
         TextColor3 = Theme.White,

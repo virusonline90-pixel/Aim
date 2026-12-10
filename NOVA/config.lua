@@ -11,11 +11,8 @@ N.State = {
     aimPriority     = "Center",
     targetLock      = 12,
     predictive      = false,
-    expandHitbox    = false,
-    hookRemote      = true,
-
-    fovMode         = true,   -- true = filtra por FOV ; false = só distância
-    maxDistance     = 900,    -- limite em studs quando fovMode = false
+    targetNpcs      = false,
+    maxDistance     = 0,
 
     playerEsp       = false,
     nameEsp         = false,

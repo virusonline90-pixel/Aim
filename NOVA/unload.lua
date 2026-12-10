@@ -3,7 +3,7 @@ local N = getgenv().NOVA
 
 function N.unload()
     if N.loopConn then
-        N.loopConn:Disconnect()
+        pcall(function() N.loopConn:Disconnect() end)
         N.loopConn = nil
     end
 
@@ -12,9 +12,9 @@ function N.unload()
     end
     N.conns = {}
 
-    if N.aim and N.aim.cleanup then N.aim.cleanup() end
-    if N.esp and N.esp.cleanup then N.esp.cleanup() end
-    if N.fov and N.fov.cleanup then N.fov.cleanup() end
+    if N.aim and N.aim.cleanup then pcall(N.aim.cleanup) end
+    if N.esp and N.esp.cleanup then pcall(N.esp.cleanup) end
+    if N.fov and N.fov.cleanup then pcall(N.fov.cleanup) end
 
     if N.gui then
         pcall(function() N.gui:Destroy() end)

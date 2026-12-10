@@ -8,6 +8,7 @@ local Create = N.Create
 local Round  = N.Round
 
 function N.ClearContent()
+    N.contentOrder = 0
     for _, v in ipairs(N.Content:GetChildren()) do
         if not v:IsA("UIListLayout") then
             v:Destroy()
@@ -31,7 +32,7 @@ function N.Toggle(name, key, onChange)
     local state = State[key] == true
 
     local row = Create("Frame", {
-        Size = UDim2.new(1,-3,0,33),
+        Size = UDim2.new(1,-3,0,39),
         BackgroundColor3 = Theme.Panel,
         BorderSizePixel = 0
     }, N.Content)
@@ -69,38 +70,58 @@ function N.Toggle(name, key, onChange)
 end
 
 function N.Slider(name, key, minimum, maximum, onChange)
-    local current = tonumber(State[key]) or minimum
+    if maximum <= minimum then maximum = minimum + 1 end
+    local current = math.clamp(tonumber(State[key]) or minimum, minimum, maximum)
 
     local valueLabel = N.Label(name .. ": " .. current, 11, Theme.Muted, 23)
 
-    local bar = Create("Frame", {
-        Size = UDim2.new(1,-3,0,7),
-        BackgroundColor3 = Theme.Button,
+    local holder = Create("Frame", {
+        Size = UDim2.new(1,-3,0,24),
+        BackgroundTransparency = 1,
         BorderSizePixel = 0
     }, N.Content)
-    Round(bar,5)
+
+    local bar = Create("Frame", {
+        Size = UDim2.new(1,0,0,8),
+        Position = UDim2.new(0,0,0.5,-4),
+        BackgroundColor3 = Theme.Button,
+        BorderSizePixel = 0
+    }, holder)
+    Round(bar,4)
+
+    local percent0 = math.clamp((current-minimum)/(maximum-minimum),0,1)
 
     local fill = Create("Frame", {
-        Size = UDim2.new(math.clamp((current-minimum)/(maximum-minimum),0,1),0,1,0),
+        Size = UDim2.new(percent0,0,1,0),
         BackgroundColor3 = Theme.Purple,
         BorderSizePixel = 0
     }, bar)
-    Round(fill,5)
+    Round(fill,4)
+
+    local knob = Create("Frame", {
+        Size = UDim2.fromOffset(12,12),
+        Position = UDim2.new(percent0,0,0.5,0),
+        AnchorPoint = Vector2.new(0.5,0.5),
+        BackgroundColor3 = Theme.White,
+        BorderSizePixel = 0
+    }, bar)
+    Round(knob,10)
 
     local function Update(input)
         local percent = math.clamp(
-            (input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X,
+            (input.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1),
             0, 1
         )
-        current = math.floor(minimum + percent*(maximum-minimum))
+        current = math.floor(minimum + percent*(maximum-minimum) + 0.5)
         State[key] = current
         fill.Size = UDim2.new(percent,0,1,0)
+        knob.Position = UDim2.new(percent,0,0.5,0)
         valueLabel.Text = name .. ": " .. current
         if onChange then onChange(current) end
     end
 
     local active = false
-    N.track(bar.InputBegan:Connect(function(input)
+    N.track(holder.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
             active = true

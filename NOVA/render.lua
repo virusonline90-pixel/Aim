@@ -11,20 +11,16 @@ function N.render(category)
         N.Toggle("Team Check","teamCheck")
         N.Toggle("Wall Check","wallCheck")
         N.Toggle("Predictive","predictive")
-
-        N.Label("TARGETING",11,Theme.Muted)
-        N.Toggle("Respect FOV Circle","fovMode")
-        N.Toggle("Hook Remote","hookRemote")
-        N.Toggle("Expand Hitbox","expandHitbox")
+        N.Toggle("Target NPCs","targetNpcs")
 
         N.Dropdown("TARGET PART","targetPart",{
-            "Head","HumanoidRootPart","UpperTorso"
+            "Head","HumanoidRootPart","UpperTorso","Torso"
         })
         N.Dropdown("PRIORITY","aimPriority",{
             "Center","Distance","Health"
         })
-        N.Slider("Target Lock","targetLock",0,60)
-        N.Slider("Max Distance","maxDistance",100,2000)
+        N.Slider("Target Lock (frames)","targetLock",0,60)
+        N.Slider("Max Distance (0 = off)","maxDistance",0,2000)
 
     elseif category == "ESP" then
         N.Label("ESP SETTINGS",14,Theme.Purple)

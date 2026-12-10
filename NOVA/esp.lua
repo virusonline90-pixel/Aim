@@ -76,6 +76,7 @@ local function espEnsure(plr)
     hpBg.BorderSizePixel = 0
     hpBg.Parent = e.billboard
     Instance.new("UICorner", hpBg).CornerRadius = UDim.new(1,0)
+    e.hpBg = hpBg
 
     e.healthBar = Instance.new("Frame")
     e.healthBar.Size = UDim2.new(1,0,1,0)
@@ -106,6 +107,7 @@ end
 
 local function espUpdate()
     local camera = Workspace.CurrentCamera
+    if not camera then return end
     local anyEsp = State.playerEsp or State.nameEsp or State.boxEsp
         or State.healthEsp or State.distanceEsp or State.tracerEsp
 
@@ -122,17 +124,22 @@ local function espUpdate()
 
                 if e.highlight then
                     e.highlight.Enabled = State.playerEsp
+                    e.highlight.FillColor = Theme.Purple
+                    e.highlight.OutlineColor = Theme.Purple
                 end
 
                 if e.billboard then
                     e.billboard.Enabled = State.nameEsp or State.distanceEsp or State.healthEsp
                     e.nameLabel.Visible = State.nameEsp
                     e.distLabel.Visible = State.distanceEsp and hrp ~= nil
-                    e.healthBar.Parent.Visible = State.healthEsp and hum ~= nil
+                    if e.hpBg then
+                        e.hpBg.Visible = State.healthEsp and hum ~= nil
+                    end
 
                     if State.distanceEsp and hrp then
-                        local dist = (camera.CFrame.Position - hrp.Position).Magnitude
-                        e.distLabel.Text = math.floor(dist) .. " m"
+                        local dist = math.floor((camera.CFrame.Position - hrp.Position).Magnitude)
+                        local txt = dist .. " studs"
+                        if e.distLabel.Text ~= txt then e.distLabel.Text = txt end
                     end
                     if State.healthEsp and hum then
                         local pct = math.clamp(hum.Health/hum.MaxHealth, 0, 1)
