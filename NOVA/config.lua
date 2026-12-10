@@ -11,6 +11,7 @@ N.State = {
     aimPriority     = "Center",
     targetLock      = 12,
     predictive      = false,
+    predictionTime  = 100,
     targetNpcs      = false,
     maxDistance     = 0,
 

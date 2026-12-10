@@ -102,12 +102,52 @@ local function isVisible(part)
     return visible
 end
 
+local pingCache, pingCacheAt = 0, -1e9
+
+local function getPingSeconds()
+    local now = os.clock()
+    if now - pingCacheAt < 1 then return pingCache end
+    pingCacheAt = now
+    pingCache = 0
+    local ok, value = pcall(function()
+        local stats = game:GetService("Stats")
+        return stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and type(value) == "number" and value > 0 then
+        pingCache = math.clamp(value / 1000, 0, 0.25)
+    end
+    return pingCache
+end
+
+local function readVelocity(part)
+    local ok, vel = pcall(function() return part.AssemblyLinearVelocity end)
+    if ok and typeof(vel) == "Vector3" then return vel end
+    ok, vel = pcall(function() return part.Velocity end)
+    if ok and typeof(vel) == "Vector3" then return vel end
+    return nil
+end
+
+local MAX_PREDICTION_OFFSET = 120
+
 local function predictedPosition(part)
-    if not State.predictive then return part.Position end
-    local vel = part.AssemblyLinearVelocity
-    if not vel then vel = part.Velocity end
-    if not vel then return part.Position end
-    return part.Position + vel * 0.08
+    if not part then return nil end
+    local okPos, base = pcall(function() return part.Position end)
+    if not okPos or typeof(base) ~= "Vector3" then return nil end
+    if not State.predictive then return base end
+
+    local vel = readVelocity(part)
+    if not vel then return base end
+
+    local lead = math.clamp((tonumber(State.predictionTime) or 100) / 1000, 0, 0.5)
+    if lead <= 0 then return base end
+    lead = lead + getPingSeconds()
+
+    local offset = vel * lead
+    if offset.Magnitude < 1e-3 then return base end
+    if offset.Magnitude > MAX_PREDICTION_OFFSET then
+        offset = offset.Unit * MAX_PREDICTION_OFFSET
+    end
+    return base + offset
 end
 
 local function scoreCandidate(part, center, camera, ignoreFov)
@@ -320,8 +360,13 @@ N.aim = {
             installHooks()
             local t = pickTarget()
             if t and t.Parent then
-                aimPosition = predictedPosition(t)
-                hitCFrame = CFrame.new(aimPosition)
+                local predicted = predictedPosition(t)
+                if predicted then
+                    aimPosition = predicted
+                    hitCFrame = CFrame.new(aimPosition)
+                else
+                    target, aimPosition, targetUntil = nil, nil, 0
+                end
             else
                 target, aimPosition, targetUntil = nil, nil, 0
             end
@@ -345,5 +390,6 @@ N.aim = {
         visibilityCache = {}
         npcCache = {}
         npcCacheAt = 0
+        pingCache, pingCacheAt = 0, -1e9
     end,
 }

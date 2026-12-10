@@ -1,321 +1,370 @@
--- NOVA/ui.lua — casca visual + helpers de janela
-local Players    = game:GetService("Players")
-local UIS        = game:GetService("UserInputService")
-local CoreGui    = game:GetService("CoreGui")
-local Workspace  = game:GetService("Workspace")
+-- NOVA/ui.lua — mobile-first interface shell
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
 
-local N      = getgenv().NOVA
-local Theme  = N.Theme
-local State  = N.State
+local N = getgenv().NOVA
+local Theme = N.Theme
+local State = N.State
 local Create = N.Create
-local Round  = N.Round
-
+local Round = N.Round
 local player = Players.LocalPlayer
 
-local function viewportX()
-    local cam = Workspace.CurrentCamera
-    return cam and cam.ViewportSize.X or 400
+local function viewport()
+    local camera = Workspace.CurrentCamera
+    return camera and camera.ViewportSize or Vector2.new(400, 700)
 end
 
 local gui = Instance.new("ScreenGui")
-gui.Name             = "NOVA_Mobile_UI"
-gui.ResetOnSpawn     = false
-gui.IgnoreGuiInset   = true
-gui.ZIndexBehavior   = Enum.ZIndexBehavior.Sibling
+gui.Name = "NOVA_Mobile_UI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-local success = false
+local attached = false
 if typeof(gethui) == "function" then
-    success = pcall(function() gui.Parent = gethui() end)
+    attached = pcall(function() gui.Parent = gethui() end)
 end
-if not success then
-    success = pcall(function() gui.Parent = CoreGui end)
-end
-if not success then
-    gui.Parent = player:WaitForChild("PlayerGui")
-end
+if not attached then attached = pcall(function() gui.Parent = CoreGui end) end
+if not attached then gui.Parent = player:WaitForChild("PlayerGui") end
+
+local view = viewport()
+local initialWidth = math.max(300, math.min(380, view.X - 20))
+local initialHeight = math.max(340, math.min(440, view.Y - 28))
 
 local Main = Create("Frame", {
     Name = "Main",
-    Size = UDim2.new(0, 360, 0, 420),
-    Position = UDim2.new(0.5,0,0.5,-210),
-    AnchorPoint = Vector2.new(0.5,0),
+    Size = UDim2.fromOffset(initialWidth, initialHeight),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
     BackgroundColor3 = Theme.Background,
     BorderSizePixel = 0,
-    Active = true
+    Active = true,
+    ClipsDescendants = true,
 }, gui)
-
-Main.Size = UDim2.new(
-    0,
-    math.min(360, viewportX() - 25),
-    0, 420
-)
-
-Round(Main,13)
-
-local stroke = Create("UIStroke", {
-    Color = Color3.fromRGB(92,68,145),
-    Thickness = 1.4
-}, Main)
+Round(Main, 12)
 
 local Header = Create("Frame", {
-    Size = UDim2.new(1,0,0,50),
+    Name = "Header",
+    Size = UDim2.new(1, 0, 0, 54),
     BackgroundColor3 = Theme.Panel,
-    BorderSizePixel = 0
+    BorderSizePixel = 0,
+    Active = true,
 }, Main)
-Round(Header,12)
 
-Create("TextLabel", {
-    Size = UDim2.new(0,180,1,0),
-    Position = UDim2.fromOffset(13,0),
+local title = Create("TextLabel", {
+    Size = UDim2.new(1, -112, 0, 20),
+    Position = UDim2.fromOffset(14, 8),
     BackgroundTransparency = 1,
-    Text = "NOVA  /  PANEL",
+    Text = "NOVA",
     TextColor3 = Theme.White,
     Font = Enum.Font.GothamBold,
-    TextSize = 16,
-    TextXAlignment = Enum.TextXAlignment.Left
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Header)
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -112, 0, 14),
+    Position = UDim2.fromOffset(14, 28),
+    BackgroundTransparency = 1,
+    Text = "MOBILE PANEL",
+    TextColor3 = Theme.Muted,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 9,
+    TextXAlignment = Enum.TextXAlignment.Left,
 }, Header)
 
 local Minimize = Create("TextButton", {
-    Size = UDim2.fromOffset(32,30),
-    Position = UDim2.new(1,-74,0,10),
+    Size = UDim2.fromOffset(38, 36),
+    Position = UDim2.new(1, -86, 0, 9),
+    BackgroundColor3 = Theme.Button,
     Text = "—",
     TextColor3 = Theme.White,
-    BackgroundColor3 = Theme.Button,
     Font = Enum.Font.GothamBold,
-    TextSize = 16
+    TextSize = 16,
+    AutoButtonColor = true,
 }, Header)
-Round(Minimize,7)
+Round(Minimize, 7)
 
 local Close = Create("TextButton", {
-    Size = UDim2.fromOffset(32,30),
-    Position = UDim2.new(1,-37,0,10),
+    Size = UDim2.fromOffset(38, 36),
+    Position = UDim2.new(1, -44, 0, 9),
+    BackgroundColor3 = Theme.Button,
     Text = "×",
     TextColor3 = Theme.White,
-    BackgroundColor3 = Color3.fromRGB(135,48,68),
-    Font = Enum.Font.GothamBold,
-    TextSize = 20
+    Font = Enum.Font.Gotham,
+    TextSize = 20,
+    AutoButtonColor = true,
 }, Header)
-Round(Close,7)
+Round(Close, 7)
 
 local Sidebar = Create("Frame", {
-    Size = UDim2.new(0,82,1,-62),
-    Position = UDim2.fromOffset(8,56),
+    Name = "Sidebar",
+    Size = UDim2.new(0, 76, 1, -66),
+    Position = UDim2.fromOffset(8, 60),
     BackgroundColor3 = Theme.Panel,
-    BorderSizePixel = 0
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
 }, Main)
-Round(Sidebar,9)
-
-Create("UIListLayout", {
-    Padding = UDim.new(0,8),
-    HorizontalAlignment = Enum.HorizontalAlignment.Center,
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, Sidebar)
+Round(Sidebar, 9)
 
 Create("UIPadding", {
-    PaddingTop = UDim.new(0,10)
+    PaddingTop = UDim.new(0, 7),
+    PaddingBottom = UDim.new(0, 7),
+    PaddingLeft = UDim.new(0, 6),
+    PaddingRight = UDim.new(0, 6),
+}, Sidebar)
+
+Create("UIListLayout", {
+    Padding = UDim.new(0, 6),
+    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+    SortOrder = Enum.SortOrder.LayoutOrder,
 }, Sidebar)
 
 local Content = Create("ScrollingFrame", {
-    Size = UDim2.new(1,-106,1,-66),
-    Position = UDim2.fromOffset(98,58),
+    Name = "Content",
+    Size = UDim2.new(1, -98, 1, -68),
+    Position = UDim2.fromOffset(92, 60),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
-    ScrollBarThickness = 3,
+    ScrollBarThickness = 2,
     ScrollBarImageColor3 = Theme.Purple,
-    CanvasSize = UDim2.new(0,0,0,0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ClipsDescendants = true,
 }, Main)
 
+Create("UIPadding", {
+    PaddingTop = UDim.new(0, 2),
+    PaddingBottom = UDim.new(0, 10),
+    PaddingLeft = UDim.new(0, 1),
+    PaddingRight = UDim.new(0, 5),
+}, Content)
+
 Create("UIListLayout", {
-    Padding = UDim.new(0,9),
-    SortOrder = Enum.SortOrder.LayoutOrder
+    Padding = UDim.new(0, 5),
+    SortOrder = Enum.SortOrder.LayoutOrder,
 }, Content)
 
 local fpsFrame = Create("Frame", {
-    Size = UDim2.fromOffset(120, 54),
+    Name = "FPSMonitor",
+    Size = UDim2.fromOffset(112, 48),
     Position = UDim2.fromOffset(10, 10),
     BackgroundColor3 = Theme.Panel,
     BorderSizePixel = 0,
     Visible = State.fpsCounter,
-    AnchorPoint = Vector2.new(0,0)
 }, gui)
 Round(fpsFrame, 8)
-Create("UIStroke", { Color = Theme.Purple, Thickness = 1 }, fpsFrame)
 
 local fpsLabel = Create("TextLabel", {
-    Size = UDim2.new(1, -8, 0, 24),
-    Position = UDim2.fromOffset(4, 4),
+    Size = UDim2.new(1, -12, 0, 22),
+    Position = UDim2.fromOffset(7, 4),
     BackgroundTransparency = 1,
     Text = "60 FPS",
     TextColor3 = Theme.Purple,
     Font = Enum.Font.GothamBold,
-    TextSize = 18,
-    TextXAlignment = Enum.TextXAlignment.Left
+    TextSize = 16,
+    TextXAlignment = Enum.TextXAlignment.Left,
 }, fpsFrame)
 
 local ftLabel = Create("TextLabel", {
-    Size = UDim2.new(1, -8, 0, 14),
-    Position = UDim2.fromOffset(4, 28),
+    Size = UDim2.new(1, -12, 0, 13),
+    Position = UDim2.fromOffset(7, 26),
     BackgroundTransparency = 1,
     Text = "16.7 ms",
     TextColor3 = Theme.Muted,
     Font = Enum.Font.Gotham,
-    TextSize = 10,
+    TextSize = 9,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Visible = State.frameTime
+    Visible = State.frameTime,
 }, fpsFrame)
 
 local perfBar = Create("Frame", {
-    Size = UDim2.new(1, -8, 0, 4),
-    Position = UDim2.new(0, 4, 1, -8),
+    Size = UDim2.new(1, -14, 0, 3),
+    Position = UDim2.new(0, 7, 1, -6),
     BackgroundColor3 = Theme.Green,
     BorderSizePixel = 0,
-    Visible = State.perfGraph
+    Visible = State.perfGraph,
 }, fpsFrame)
 Round(perfBar, 2)
 
 local Bubble = Create("TextButton", {
-    Size = UDim2.fromOffset(53,53),
-    Position = UDim2.new(0.05,0,0.5,0),
+    Name = "NOVA_Bubble",
+    Size = UDim2.fromOffset(46, 46),
+    Position = UDim2.new(0.05, 0, 0.5, 0),
     BackgroundColor3 = Theme.Purple,
     Text = "N",
     TextColor3 = Theme.White,
     Font = Enum.Font.GothamBold,
-    TextSize = 20,
-    Visible = false
+    TextSize = 18,
+    Visible = false,
+    Active = true,
 }, gui)
-Round(Bubble,100)
+Round(Bubble, 23)
 
-local dragging, dragInput, dragStart, startPosition = false, nil, nil, nil
-
-N.track(Header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = true
-        dragStart = input.Position
-        startPosition = Main.Position
-        if input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
-    end
-end))
-
-N.track(UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseMovement
-    ) then
-        if input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement then
-            local delta = input.Position - dragStart
-            Main.Position = UDim2.new(
-                startPosition.X.Scale, startPosition.X.Offset + delta.X,
-                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-            )
-        end
-    end
-end))
-
-N.track(UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = false
-        dragInput = nil
-    end
-end))
+local function setWindowSize()
+    local vp = viewport()
+    local width = math.max(300, math.min(State.compact and 330 or 380, vp.X - 20))
+    local height = math.max(320, math.min(State.compact and 380 or 440, vp.Y - 28))
+    Main.Size = UDim2.fromOffset(width, height)
+    Sidebar.Size = UDim2.new(0, 76, 1, -66)
+    Content.Size = UDim2.new(1, -98, 1, -68)
+end
 
 function N.positionFps(pos)
     local margin = 10
     if pos == "Top Left" then
-        fpsFrame.AnchorPoint = Vector2.new(0,0)
-        fpsFrame.Position    = UDim2.fromOffset(margin, margin)
+        fpsFrame.AnchorPoint = Vector2.new(0, 0)
+        fpsFrame.Position = UDim2.fromOffset(margin, margin)
     elseif pos == "Top Right" then
-        fpsFrame.AnchorPoint = Vector2.new(1,0)
-        fpsFrame.Position    = UDim2.new(1,-margin,0,margin)
+        fpsFrame.AnchorPoint = Vector2.new(1, 0)
+        fpsFrame.Position = UDim2.new(1, -margin, 0, margin)
     elseif pos == "Bottom Left" then
-        fpsFrame.AnchorPoint = Vector2.new(0,1)
-        fpsFrame.Position    = UDim2.new(0,margin,1,-margin)
+        fpsFrame.AnchorPoint = Vector2.new(0, 1)
+        fpsFrame.Position = UDim2.new(0, margin, 1, -margin)
     elseif pos == "Bottom Right" then
-        fpsFrame.AnchorPoint = Vector2.new(1,1)
-        fpsFrame.Position    = UDim2.new(1,-margin,1,-margin)
+        fpsFrame.AnchorPoint = Vector2.new(1, 1)
+        fpsFrame.Position = UDim2.new(1, -margin, 1, -margin)
     end
 end
 N.positionFps(State.fpsPosition)
 
 function N.applyCompact()
-    Main.Size = UDim2.new(
-        0,
-        math.min(State.compact and 300 or 360, viewportX() - 25),
-        0,
-        State.compact and 320 or 420
-    )
-    Main.Position = UDim2.new(0.5, 0, 0.5, -(State.compact and 160 or 210))
+    setWindowSize()
 end
 
 function N.applyFloating()
     if not State.floatingButton and Bubble.Visible then
         Bubble.Visible = false
-        Main.Visible   = true
+        Main.Visible = true
     end
+    Minimize.Visible = State.floatingButton
 end
 
 function N.applyTheme(name)
-    local newTheme = N.ThemePresets[name]
-    if not newTheme then return end
+    local preset = N.ThemePresets[name]
+    if not preset then return end
 
-    local map = {}
-    for k, v in pairs(Theme) do
-        if newTheme[k] and newTheme[k] ~= v then
-            map[v] = newTheme[k]
-        end
+    local old = {}
+    for key, value in pairs(Theme) do old[key] = value end
+
+    local replacements = {}
+    for key, newValue in pairs(preset) do
+        if old[key] then replacements[old[key]] = newValue end
+        Theme[key] = newValue
     end
 
-    for _, obj in ipairs(gui:GetDescendants()) do
-        if obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ScrollingFrame") then
-            if map[obj.BackgroundColor3] then obj.BackgroundColor3 = map[obj.BackgroundColor3] end
+    for _, object in ipairs(gui:GetDescendants()) do
+        if object:IsA("GuiObject") then
+            local replacement = replacements[object.BackgroundColor3]
+            if replacement then object.BackgroundColor3 = replacement end
         end
-        if obj:IsA("TextLabel") or obj:IsA("TextButton") then
-            if map[obj.TextColor3] then obj.TextColor3 = map[obj.TextColor3] end
+        if object:IsA("TextLabel") or object:IsA("TextButton") then
+            local replacement = replacements[object.TextColor3]
+            if replacement then object.TextColor3 = replacement end
         end
-        if obj:IsA("UIStroke") and map[obj.Color] then
-            obj.Color = map[obj.Color]
-        end
-        if obj:IsA("ScrollingFrame") and map[obj.ScrollBarImageColor3] then
-            obj.ScrollBarImageColor3 = map[obj.ScrollBarImageColor3]
+        if object:IsA("ScrollingFrame") then
+            object.ScrollBarImageColor3 = Theme.Purple
         end
     end
-
-    for k, v in pairs(newTheme) do Theme[k] = v end
-    if stroke then stroke.Color = Theme.Purple end
+    State.theme = name
 end
 
+local dragging = false
+local dragInput = nil
+local dragStart = nil
+local startPosition = nil
+
+N.track(Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+        if input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+    end
+end))
+
+N.track(UIS.InputChanged:Connect(function(input)
+    if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(
+            startPosition.X.Scale, startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+        )
+    end
+end))
+
+N.track(UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+        dragInput = nil
+    end
+end))
+
+local bubbleDragging = false
+local bubbleStart, bubblePosition
+N.track(Bubble.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        bubbleDragging = true
+        bubbleStart = input.Position
+        bubblePosition = Bubble.Position
+    end
+end))
+N.track(UIS.InputChanged:Connect(function(input)
+    if bubbleDragging and (input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - bubbleStart
+        Bubble.Position = UDim2.new(
+            bubblePosition.X.Scale, bubblePosition.X.Offset + delta.X,
+            bubblePosition.Y.Scale, bubblePosition.Y.Offset + delta.Y
+        )
+    end
+end))
+N.track(UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        bubbleDragging = false
+    end
+end))
+
 Minimize.Activated:Connect(function()
-    if not State.floatingButton then return end
-    Main.Visible   = false
-    Bubble.Visible = true
-end)
-
-Bubble.Activated:Connect(function()
-    Main.Visible   = true
-    Bubble.Visible = false
-end)
-
-Close.Activated:Connect(function()
-    if N.unload then
-        N.unload()
-    else
-        gui:Destroy()
+    if State.floatingButton then
+        Main.Visible = false
+        Bubble.Visible = true
     end
 end)
+Bubble.Activated:Connect(function()
+    if not bubbleDragging then
+        Main.Visible = true
+        Bubble.Visible = false
+    end
+end)
+Close.Activated:Connect(function()
+    if N.unload then N.unload() else gui:Destroy() end
+end)
 
-N.gui        = gui
-N.Main       = Main
-N.Header     = Header
-N.Sidebar    = Sidebar
-N.Content    = Content
-N.Minimize   = Minimize
-N.Close      = Close
-N.Bubble     = Bubble
-N.fpsFrame   = fpsFrame
-N.fpsLabel   = fpsLabel
-N.ftLabel    = ftLabel
-N.perfBar    = perfBar
+N.track(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(setWindowSize))
+if Workspace.CurrentCamera then
+    N.track(Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(setWindowSize))
+end
+
+setWindowSize()
+N.applyFloating()
+
+N.gui = gui
+N.Main = Main
+N.Header = Header
+N.Sidebar = Sidebar
+N.Content = Content
+N.fpsFrame = fpsFrame
+N.fpsLabel = fpsLabel
+N.ftLabel = ftLabel
+N.perfBar = perfBar
+N.Bubble = Bubble
+N.Minimize = Minimize
+N.Close = Close
