@@ -5,7 +5,9 @@ local Theme, State = N.Theme, N.State
 local Create, Round, Stroke = N.Create, N.Round, N.Stroke
 
 local function track(signal, callback)
-    return N.track(signal:Connect(callback))
+    local conn = signal:Connect(callback)
+    if N.trackUI then return N.trackUI(conn) end
+    return N.track(conn)
 end
 
 -- ─────────────────────────────────────────────────────────────
@@ -13,6 +15,7 @@ end
 -- ─────────────────────────────────────────────────────────────
 function N.ClearContent()
     N.contentOrder = 0
+    if N.clearUI then N.clearUI() end
     if N.ResetLayout then N.ResetLayout(N.Content) end
     for _, child in ipairs(N.Content:GetChildren()) do
         if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
@@ -217,8 +220,9 @@ function N.Slider(name, key, minimum, maximum, onChange, parent)
         if nextValue == current then return end
         current = nextValue
         State[key] = current
-        N.tween(fill, { Size = UDim2.new(percent, 0, 1, 0) }, 0.08)
-        N.tween(knob, { Position = UDim2.new(percent, 0, 0.5, 0) }, 0.08)
+        -- Atualização direta: evita criar 2 tweens a cada movimento do dedo.
+        fill.Size = UDim2.new(percent, 0, 1, 0)
+        knob.Position = UDim2.new(percent, 0, 0.5, 0)
         valueLabel.Text = tostring(current)
         if onChange then
             local ok, err = pcall(onChange, current)

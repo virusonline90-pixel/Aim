@@ -12,6 +12,8 @@ function N.unload()
     end
     N.conns = {}
 
+    if N.clearUI then pcall(N.clearUI) end
+
     if N.aim and N.aim.cleanup then pcall(N.aim.cleanup) end
     if N.esp and N.esp.cleanup then pcall(N.esp.cleanup) end
     if N.fov and N.fov.cleanup then pcall(N.fov.cleanup) end

@@ -3,6 +3,21 @@ local TweenService = game:GetService("TweenService")
 local N = getgenv().NOVA
 
 N.conns = {}
+N.uiConns = {}
+
+--- Conexões criadas pelos componentes visuais (desconectadas ao trocar de aba).
+function N.trackUI(conn)
+    table.insert(N.uiConns, conn)
+    return conn
+end
+
+--- Desconecta tudo que pertence à tela atual (evita acúmulo de handlers).
+function N.clearUI()
+    for _, conn in ipairs(N.uiConns or {}) do
+        pcall(function() conn:Disconnect() end)
+    end
+    N.uiConns = {}
+end
 
 -- Contadores de LayoutOrder por container (chave fraca: não prende instâncias).
 local layoutOrders = setmetatable({}, { __mode = "k" })

@@ -17,19 +17,27 @@ if circle then
     circle.Visible   = false
 end
 
+-- O círculo não precisa ser redesenhado a 60 FPS; 30 Hz é suficiente.
+local FOV_INTERVAL = 1 / 30
+local fovAccum = 0
+
 N.fov = {
-    update = function()
+    update = function(dt)
         if not circle then return end
         if not State.showFov then
-            circle.Visible = false
+            if circle.Visible then circle.Visible = false end
             return
         end
 
         local camera = Workspace.CurrentCamera
         if not camera then
-            circle.Visible = false
+            if circle.Visible then circle.Visible = false end
             return
         end
+
+        fovAccum = fovAccum + (dt or 1 / 60)
+        if fovAccum < FOV_INTERVAL then return end
+        fovAccum = 0
 
         local color = N.FOV_COLORS[State.fovColor] or N.Theme.Purple
         circle.Visible      = true

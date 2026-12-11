@@ -30,8 +30,15 @@ N.fps = {
             end
         end
 
-        if N.fpsFrame then N.fpsFrame.Visible = State.fpsCounter end
-        if N.ftLabel then N.ftLabel.Visible = State.frameTime end
-        if N.perfBar then N.perfBar.Visible = State.perfGraph end
+        -- Só escreve quando muda (evita 3 propriedades por frame).
+        if N.fpsFrame and N.fpsFrame.Visible ~= State.fpsCounter then
+            N.fpsFrame.Visible = State.fpsCounter
+        end
+        if N.ftLabel and N.ftLabel.Visible ~= State.frameTime then
+            N.ftLabel.Visible = State.frameTime
+        end
+        if N.perfBar and N.perfBar.Visible ~= State.perfGraph then
+            N.perfBar.Visible = State.perfGraph
+        end
     end,
 }

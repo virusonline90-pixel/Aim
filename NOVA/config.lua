@@ -14,6 +14,7 @@ N.State = {
     predictionTime = 100,
     targetNpcs = false,
     maxDistance = 0,
+    aimMouseHook = false,
     -- ESP
     playerEsp = false,
     nameEsp = false,

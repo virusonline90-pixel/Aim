@@ -17,8 +17,8 @@ local function run(name, fn, ...)
 end
 
 N.loopConn = RunService.RenderStepped:Connect(function(dt)
-    run("aim", N.aim and N.aim.update)
-    run("fov", N.fov and N.fov.update)
+    run("aim", N.aim and N.aim.update, dt)
+    run("fov", N.fov and N.fov.update, dt)
     run("fps", N.fps and N.fps.update, dt)
-    run("esp", N.esp and N.esp.update)
+    run("esp", N.esp and N.esp.update, dt)
 end)

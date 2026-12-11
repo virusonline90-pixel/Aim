@@ -3,6 +3,7 @@ local N     = getgenv().NOVA
 local Theme = N.Theme
 
 function N.render(category)
+    N.currentCategory = category
     N.ClearContent()
 
     if category == "Aim" then
@@ -22,6 +23,7 @@ function N.render(category)
         N.Slider("Target Lock (frames)", "targetLock", 0, 60, nil, card3)
         N.Slider("Max Distance (0 = off)", "maxDistance", 0, 2000, nil, card3)
         N.Slider("Prediction Time (ms)", "predictionTime", 0, 500, nil, card3)
+        N.Toggle("Mouse Hook (heavy)", "aimMouseHook", nil, card3)
 
     elseif category == "ESP" then
         N.Label("ESP", 16, Theme.Text, 30)
