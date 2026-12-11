@@ -13,6 +13,7 @@ end
 -- ─────────────────────────────────────────────────────────────
 function N.ClearContent()
     N.contentOrder = 0
+    if N.ResetLayout then N.ResetLayout(N.Content) end
     for _, child in ipairs(N.Content:GetChildren()) do
         if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
             child:Destroy()
@@ -23,7 +24,7 @@ end
 -- ─────────────────────────────────────────────────────────────
 -- Label
 -- ─────────────────────────────────────────────────────────────
-function N.Label(text, size, color, height)
+function N.Label(text, size, color, height, parent)
     return Create("TextLabel", {
         Size = UDim2.new(1, 0, 0, height or 24),
         BackgroundTransparency = 1,
@@ -33,7 +34,7 @@ function N.Label(text, size, color, height)
         TextSize = size or 12,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center,
-    }, N.Content)
+    }, parent or N.Content)
 end
 
 -- ─────────────────────────────────────────────────────────────
@@ -269,7 +270,7 @@ function N.Dropdown(name, key, options, onChange, parent)
     parent = parent or N.Content
     if type(options) ~= "table" or #options == 0 then return end
 
-    N.Label(name, 10, Theme.Muted, 20)
+    N.Label(name, 10, Theme.Muted, 20, parent)
 
     local selected = State[key]
     local valid = false
@@ -328,9 +329,12 @@ function N.Dropdown(name, key, options, onChange, parent)
 
         local maxHeight = math.min(#options * 38 + 10, 220)
         local popupWidth = math.max(160, button.AbsoluteSize.X)
-        local x = math.clamp(button.AbsolutePosition.X, 6, math.max(6, workspace.CurrentCamera.ViewportSize.X - popupWidth - 6))
+        local camera = workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(400, 700)
+        local x = math.clamp(button.AbsolutePosition.X, 6,
+            math.max(6, viewport.X - popupWidth - 6))
         local y = button.AbsolutePosition.Y + button.AbsoluteSize.Y + 4
-        if y + maxHeight > workspace.CurrentCamera.ViewportSize.Y - 8 then
+        if y + maxHeight > viewport.Y - 8 then
             y = math.max(8, button.AbsolutePosition.Y - maxHeight - 4)
         end
 
@@ -422,7 +426,7 @@ function N.Segmented(name, key, options, labels, onChange, parent)
     parent = parent or N.Content
     if type(options) ~= "table" or #options == 0 then return end
 
-    N.Label(name, 10, Theme.Muted, 20)
+    N.Label(name, 10, Theme.Muted, 20, parent)
 
     local holder = Create("Frame", {
         Name = "Segmented_" .. key,
@@ -462,6 +466,7 @@ function N.Segmented(name, key, options, labels, onChange, parent)
             TextColor3 = Theme.Text,
             Font = Enum.Font.GothamBold,
             TextSize = 9,
+            TextTruncate = Enum.TextTruncate.AtEnd,
             AutoButtonColor = false,
         }, holder)
         Round(item, 6)

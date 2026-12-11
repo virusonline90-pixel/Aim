@@ -273,15 +273,23 @@ Round(Bubble, 26)
 Stroke(Bubble, Theme.AccentGlow, 1, 0.3)
 
 -- ─────────────────────────────────────────────────────────────
--- Resize
+-- Resize / compact layout
 -- ─────────────────────────────────────────────────────────────
+local function applyLayout()
+    local compact = State.compact == true
+    local sidebarWidth = compact and 64 or 92
+    local contentX = sidebarWidth + (compact and 12 or 18)
+    Sidebar.Size    = UDim2.new(0, sidebarWidth, 1, -80)
+    Content.Position = UDim2.fromOffset(contentX, 74)
+    Content.Size    = UDim2.new(1, -(contentX + 6), 1, -82)
+end
+
 local function resizePanel()
     local size = getViewport()
     panelWidth  = math.max(300, math.min(420, size.X - 24))
     panelHeight = math.max(360, math.min(540, size.Y - 36))
-    Main.Size     = UDim2.fromOffset(panelWidth, panelHeight)
-    Sidebar.Size  = UDim2.new(0, 92, 1, -80)
-    Content.Size  = UDim2.new(1, -116, 1, -82)
+    Main.Size = UDim2.fromOffset(panelWidth, panelHeight)
+    applyLayout()
 end
 
 -- ─────────────────────────────────────────────────────────────
@@ -319,27 +327,41 @@ end
 -- ─────────────────────────────────────────────────────────────
 -- Theme switching
 -- ─────────────────────────────────────────────────────────────
+-- Compara por valor (Color3 usa __eq) em vez de usar Color3 como chave de
+-- tabela, que não é confiável em todos os executores.
+local function isColor(value)
+    if typeof(value) == "Color3" then return true end
+    return type(value) == "table" and value.R ~= nil and value.G ~= nil and value.B ~= nil
+end
+
 function N.applyTheme(name)
     local nextTheme = N.ThemePresets[name]
     if type(nextTheme) ~= "table" then return end
 
-    local colorMap = {}
-    for key, oldColor in pairs(Theme) do
-        local newColor = nextTheme[key]
-        if newColor then colorMap[oldColor] = newColor end
+    local function replacementFor(current)
+        if not isColor(current) then return nil end
+        for key, oldColor in pairs(Theme) do
+            if current == oldColor then
+                local newColor = nextTheme[key]
+                if newColor then return newColor end
+            end
+        end
+        return nil
     end
 
     for _, object in ipairs(gui:GetDescendants()) do
         if object:IsA("GuiObject") then
-            local replacement = colorMap[object.BackgroundColor3]
+            local replacement = replacementFor(object.BackgroundColor3)
             if replacement then object.BackgroundColor3 = replacement end
         end
         if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
-            local replacement = colorMap[object.TextColor3]
+            local replacement = replacementFor(object.TextColor3)
             if replacement then object.TextColor3 = replacement end
+            local strokeReplacement = replacementFor(object.TextStrokeColor3)
+            if strokeReplacement then object.TextStrokeColor3 = strokeReplacement end
         end
         if object:IsA("UIStroke") then
-            local replacement = colorMap[object.Color]
+            local replacement = replacementFor(object.Color)
             if replacement then object.Color = replacement end
         end
         if object:IsA("ScrollingFrame") then

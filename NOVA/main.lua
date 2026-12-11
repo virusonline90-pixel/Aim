@@ -86,7 +86,8 @@ local function fetchSource(name)
     if not body then
         error(("nao consegui baixar %s (nem local nem remoto)"):format(url), 0)
     end
-    if body:find("404: Not Found", 1, true) or body:find("", 1, true) then
+    if body:find("404: Not Found", 1, true)
+        or body:lower():find("<!doctype html", 1, true) then
         error(("resposta invalida de %s"):format(url), 0)
     end
     return body, "remoto"

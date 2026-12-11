@@ -56,6 +56,7 @@ function N.render(category)
         N.Label("SETTINGS", 16, Theme.Text, 30)
         local card = N.Card("INTERFACE")
         N.Toggle("Floating Button", "floatingButton", function() N.applyFloating() end, card)
+        N.Toggle("Compact Mode", "compact", function() N.applyCompact() end, card)
         N.Dropdown("THEME PRESET", "theme", { "Purple Dark", "Blue Dark", "Red Dark" },
             function(value) N.applyTheme(value) end, card)
 
