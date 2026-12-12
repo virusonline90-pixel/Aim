@@ -15,6 +15,7 @@ end
 -- ─────────────────────────────────────────────────────────────
 function N.ClearContent()
     N.contentOrder = 0
+    N.aimStatsLabel = nil
     if N.clearUI then N.clearUI() end
     if N.ResetLayout then N.ResetLayout(N.Content) end
     for _, child in ipairs(N.Content:GetChildren()) do

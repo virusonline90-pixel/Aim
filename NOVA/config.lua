@@ -7,6 +7,7 @@ N.State = {
     silentAim = false,
     teamCheck = false,
     wallCheck = false,
+    fovCheck = true,
     targetPart = "Head",
     aimPriority = "Center",
     targetLock = 12,
@@ -15,6 +16,9 @@ N.State = {
     targetNpcs = false,
     maxDistance = 0,
     aimMouseHook = false,
+    hitboxAim = true,
+    cameraSnap = false,
+    snapStrength = 60,
     -- ESP
     playerEsp = false,
     nameEsp = false,

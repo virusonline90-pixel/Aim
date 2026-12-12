@@ -1,6 +1,9 @@
--- NOVA/aim.lua — silent aim com target lock, prioridade, predição e NPCs
-local Players   = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
+-- NOVA/aim.lua — silent aim: raycast (guns), hitbox (M1), camera snap (skills),
+-- aquisição, lock, prioridade, predição e NPCs (cache incremental).
+local Players    = game:GetService("Players")
+local Workspace  = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UIS        = game:GetService("UserInputService")
 
 local N     = getgenv().NOVA
 local State = N.State
@@ -10,8 +13,10 @@ local mouse  = player:GetMouse()
 
 local setHook     = hookmetamethod
 local getNamecall = getnamecallmethod
-local checkcaller = checkcaller
 
+-- ─────────────────────────────────────────────────────────────
+-- Estado
+-- ─────────────────────────────────────────────────────────────
 local target          = nil
 local aimPosition     = nil
 local hitCFrame       = CFrame.new()
@@ -19,20 +24,66 @@ local targetUntil     = 0
 local nextAcquireAt   = 0
 local frame           = 0
 local internalCall    = false
+
 local indexHooked     = false
 local namecallHooked  = false
 local indexTarget     = nil
+
+local mouseTarget  = nil
+local hookTarget   = nil
+local hookCamera   = nil
+local hookMaterial = nil
+local unitRay      = nil
+local originCFrame = nil
+local aimDir       = nil
+local aimNormal    = nil
+local lookDir      = nil
+
+local originPoints = {}
+local originRadii  = {}
+local originCount  = 0
+
 local visibilityCache = {}
-local npcCache        = {}
-local npcCacheAt      = 0
-local slowFrames      = 0
-local slowWindowAt    = 0
-local dtSum           = 0
-local dtCount         = 0
+
+local slowFrames   = 0
+local slowWindowAt = 0
+local dtSum        = 0
+local dtCount      = 0
+
+local rayHits    = 0
+local mouseHits  = 0
+local hitboxHits = 0
+local aimFrames  = 0
+
+local cfgPart, cfgPriority, cfgTeam, cfgWall
+local cfgFovCheck, cfgFovSize, cfgMaxDist
+
+local function aimConfigChanged()
+    return State.targetPart ~= cfgPart
+        or State.aimPriority ~= cfgPriority
+        or State.teamCheck ~= cfgTeam
+        or State.wallCheck ~= cfgWall
+        or State.fovCheck ~= cfgFovCheck
+        or State.fovSize ~= cfgFovSize
+        or State.maxDistance ~= cfgMaxDist
+end
+
+local function rememberAimConfig()
+    cfgPart, cfgPriority = State.targetPart, State.aimPriority
+    cfgTeam, cfgWall = State.teamCheck, State.wallCheck
+    cfgFovCheck, cfgFovSize = State.fovCheck, State.fovSize
+    cfgMaxDist = State.maxDistance
+end
 
 local IGNORE_ATTRS = { "Dead", "dead", "IsDead" }
 
--- RaycastParams reaproveitado (evita alocar um objeto por verificação).
+local ACQUIRE_INTERVAL      = 0.05
+local VISIBILITY_CACHE_TTL  = 0.15
+local MAX_PREDICTION_OFFSET = 120
+
+-- ─────────────────────────────────────────────────────────────
+-- Utilidades
+-- ─────────────────────────────────────────────────────────────
 local rayParams, rayFilter
 do
     local ok, params = pcall(RaycastParams.new)
@@ -45,6 +96,12 @@ do
     end
 end
 
+local function getCamera()
+    local camera = Workspace.CurrentCamera
+    if camera and camera.Parent then return camera end
+    return nil
+end
+
 local function isDeadCharacter(char)
     if not char or not char.Parent then return true end
     local hum = char:FindFirstChildOfClass("Humanoid")
@@ -53,6 +110,14 @@ local function isDeadCharacter(char)
         if char:GetAttribute(attr) == true then return true end
     end
     return false
+end
+
+local function isTeammate(plr)
+    if not State.teamCheck or not plr then return false end
+    local myTeam = player.Team
+    local otherTeam = plr.Team
+    if myTeam == nil or otherTeam == nil then return false end
+    return myTeam == otherTeam
 end
 
 local function isValidPart(p)
@@ -83,9 +148,7 @@ local function getAimPart(char)
     return nil
 end
 
-local VISIBILITY_CACHE_TTL = 0.15
-
-local function isVisible(part)
+local function isVisible(part, camera)
     if not State.wallCheck then return true end
     local now = os.clock()
     local cached = visibilityCache[part]
@@ -93,7 +156,7 @@ local function isVisible(part)
         return cached.visible
     end
 
-    local camera = Workspace.CurrentCamera
+    camera = camera or getCamera()
     if not camera or not part.Parent or not rayParams then return false end
 
     local origin = camera.CFrame.Position
@@ -149,8 +212,6 @@ local function readVelocity(part)
     return nil
 end
 
-local MAX_PREDICTION_OFFSET = 120
-
 local function predictedPosition(part)
     if not part then return nil end
     local okPos, base = pcall(function() return part.Position end)
@@ -172,113 +233,202 @@ local function predictedPosition(part)
     return base + offset
 end
 
-local function scoreCandidate(part, center, camera, ignoreFov)
+-- ─────────────────────────────────────────────────────────────
+-- Avaliação de candidatos
+-- ─────────────────────────────────────────────────────────────
+local function evaluateCandidate(part, camera, center, ignoreFov)
     local char = part and part.Parent
     if not char then return nil end
     if isDeadCharacter(char) then return nil end
 
-    local pos, onScreen = camera:WorldToViewportPoint(part.Position)
-    if not onScreen or pos.Z <= 0 then return nil end
+    local owner = Players:GetPlayerFromCharacter(char)
+    if owner and isTeammate(owner) then return nil end
 
-    local screenDist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-    if not ignoreFov and screenDist > State.fovSize then return nil end
+    local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+    if not onScreen or screenPos.Z <= 0 then return nil end
+    local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
 
-    local worldDist = (camera.CFrame.Position - part.Position).Magnitude
-    if State.maxDistance and State.maxDistance > 0 and worldDist > State.maxDistance then
+    local fov = tonumber(State.fovSize) or 0
+    if not ignoreFov and State.fovCheck ~= false and fov > 0 and screenDist > fov then
         return nil
     end
 
-    if not isVisible(part) then return nil end
+    local worldDist = (camera.CFrame.Position - part.Position).Magnitude
+    local maxDist = tonumber(State.maxDistance) or 0
+    if maxDist > 0 and worldDist > maxDist then return nil end
+
+    if not isVisible(part, camera) then return nil end
 
     if State.aimPriority == "Distance" then
         return worldDist
     elseif State.aimPriority == "Health" then
         local hum = char:FindFirstChildOfClass("Humanoid")
-        return hum and hum.Health or 9999
+        return hum and hum.Health or math.huge
     end
     return screenDist
 end
 
+-- ─────────────────────────────────────────────────────────────
+-- Cache incremental de NPCs (evita scan de Workspace a cada 1s)
+-- ─────────────────────────────────────────────────────────────
 local MAX_NPC_CANDIDATES = 100
 
-local function refreshNpcs()
-    local now = os.clock()
-    if now - npcCacheAt < 1 then return npcCache end
-    npcCacheAt = now
-    npcCache = {}
+local npcSet, npcList = {}, {}
+local npcConnected    = false
+local npcPruneAt      = 0
 
-    local seen = {}
-    local function scan(container)
-        if not container then return end
-        for _, model in ipairs(container:GetChildren()) do
-            if #npcCache >= MAX_NPC_CANDIDATES then return end
-            if not seen[model]
-                and model:IsA("Model")
-                and model ~= player.Character
-                and model:FindFirstChildOfClass("Humanoid")
-                and not Players:GetPlayerFromCharacter(model) then
-                seen[model] = true
-                npcCache[#npcCache + 1] = model
+local function isNpcModel(model)
+    if not model or not model:IsA("Model") then return false end
+    if model == player.Character then return false end
+    if not model:FindFirstChildOfClass("Humanoid") then return false end
+    if Players:GetPlayerFromCharacter(model) then return false end
+    return true
+end
+
+local function addNpc(model)
+    if npcSet[model] then return end
+    if #npcList >= MAX_NPC_CANDIDATES then return end
+    if not isNpcModel(model) then return end
+    npcSet[model] = true
+    npcList[#npcList + 1] = model
+end
+
+local function removeNpc(model)
+    if not npcSet[model] then return end
+    npcSet[model] = nil
+    for i = #npcList, 1, -1 do
+        if npcList[i] == model then
+            table.remove(npcList, i)
+            break
+        end
+    end
+end
+
+local function bootstrapNpcs()
+    local kids = Workspace:GetChildren()
+    for i = 1, #kids do
+        if #npcList >= MAX_NPC_CANDIDATES then return end
+        addNpc(kids[i])
+    end
+end
+
+local function connectNpcWatcher()
+    if npcConnected then return end
+    npcConnected = true
+
+    local function track(conn)
+        if N.track then return N.track(conn) end
+        return conn
+    end
+
+    track(Workspace.ChildAdded:Connect(function(child)
+        if child:IsA("Model") and child:FindFirstChildOfClass("Humanoid") then
+            addNpc(child)
+        end
+    end))
+
+    track(Workspace.ChildRemoved:Connect(function(child)
+        removeNpc(child)
+    end))
+end
+
+local function refreshNpcs()
+    if not npcConnected then
+        bootstrapNpcs()
+        connectNpcWatcher()
+    end
+
+    local now = os.clock()
+    if now - npcPruneAt >= 1 then
+        npcPruneAt = now
+        for i = #npcList, 1, -1 do
+            if not npcList[i].Parent then
+                removeNpc(npcList[i])
             end
         end
     end
 
-    scan(Workspace)
-    for _, folderName in ipairs({ "Enemies", "Mobs", "NPCs", "Monsters" }) do
-        scan(Workspace:FindFirstChild(folderName))
-    end
-
-    return npcCache
+    return npcList
 end
 
-local function candidatePart(plr)
-    if plr == player then return nil end
-    local char = plr.Character
-    if not char or isDeadCharacter(char) then return nil end
-    if State.teamCheck and plr.Team ~= nil and plr.Team == player.Team then
-        return nil
-    end
-    return getAimPart(char)
-end
-
-local function pickTarget()
-    local camera = Workspace.CurrentCamera
+-- ─────────────────────────────────────────────────────────────
+-- Aquisição de alvo
+-- ─────────────────────────────────────────────────────────────
+local function pickTarget(camera)
     if not camera then return nil end
     local center = camera.ViewportSize * 0.5
+    local now = os.clock()
 
-    if target and target.Parent and targetUntil > frame then
-        if scoreCandidate(target, center, camera, true) then
+    if target and target.Parent and targetUntil >= frame then
+        local desired = getAimPart(target.Parent)
+        if desired == target and evaluateCandidate(target, camera, center, true) then
             return target
         end
         target, targetUntil = nil, 0
     end
 
-    -- Aquisição de alvo no máximo a cada 50 ms; o alvo já travado continua
-    -- sendo validado e a predição é atualizada em todo frame.
-    local now = os.clock()
-    if now < nextAcquireAt then return nil end
-    nextAcquireAt = now + 0.05
+    if now < nextAcquireAt then
+        if target and target.Parent then return target end
+        return nil
+    end
+    nextAcquireAt = now + ACQUIRE_INTERVAL
 
-    local best, bestScore = nil, math.huge
+    local best, bestScore
 
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local part = candidatePart(plr)
-        if part then
-            local score = scoreCandidate(part, center, camera)
-            if score and score < bestScore then
-                best, bestScore = part, score
+    local players = Players:GetPlayers()
+    for i = 1, #players do
+        local plr = players[i]
+        if plr ~= player and not isTeammate(plr) then
+            local char = plr.Character
+            if char and not isDeadCharacter(char) then
+                local part = getAimPart(char)
+                if part then
+                    local score = evaluateCandidate(part, camera, center, false)
+                    if score and (not bestScore or score < bestScore) then
+                        best, bestScore = part, score
+                    end
+                end
             end
         end
     end
 
     if State.targetNpcs then
-        for _, model in ipairs(refreshNpcs()) do
-            if model.Parent and not isDeadCharacter(model) then
-                local part = getAimPart(model)
-                if part then
-                    local score = scoreCandidate(part, center, camera)
-                    if score and score < bestScore then
-                        best, bestScore = part, score
+        local npcs = refreshNpcs()
+        local n = #npcs
+        if n > 0 then
+            local camPos = camera.CFrame.Position
+            local maxDist = tonumber(State.maxDistance) or 0
+            local hardCap = maxDist > 0 and maxDist or 2000
+
+            local candidates, candidateCount = {}, 0
+            for i = 1, n do
+                local model = npcs[i]
+                if model.Parent then
+                    local root = model:FindFirstChild("HumanoidRootPart")
+                        or model:FindFirstChild("Head")
+                    if root then
+                        local d = (root.Position - camPos).Magnitude
+                        if d <= hardCap then
+                            candidateCount = candidateCount + 1
+                            candidates[candidateCount] = { model = model, dist = d }
+                        end
+                    end
+                end
+            end
+
+            if candidateCount > 0 then
+                table.sort(candidates, function(a, b) return a.dist < b.dist end)
+                local evalLimit = math.min(candidateCount, 25)
+                for i = 1, evalLimit do
+                    local model = candidates[i].model
+                    if not isDeadCharacter(model) then
+                        local part = getAimPart(model)
+                        if part then
+                            local score = evaluateCandidate(part, camera, center, false)
+                            if score and (not bestScore or score < bestScore) then
+                                best, bestScore = part, score
+                            end
+                        end
                     end
                 end
             end
@@ -292,29 +442,103 @@ local function pickTarget()
     return best
 end
 
-local oldIndex, oldNamecall
+-- ─────────────────────────────────────────────────────────────
+-- Origens do jogador (câmera + cabeça + HRP + Handle da tool)
+-- ─────────────────────────────────────────────────────────────
+local function addOrigin(pos, radius)
+    if pos then
+        originCount = originCount + 1
+        originPoints[originCount] = pos
+        originRadii[originCount] = radius
+    end
+end
 
--- Valores pré-calculados no update. O hook só devolve campos prontos: nenhuma
--- leitura de propriedade nem Raycast é feita dentro dele (isso é o que
--- travava o jogo no celular).
-local mouseTarget  = nil
-local unitRay      = nil
-local originCFrame = nil
-local hookCamera   = nil
-local hookTarget   = nil
+local function collectOriginPoints(char)
+    originCount = 0
+    if originCFrame then addOrigin(originCFrame.Position, 18) end
+    if char then
+        local head = char:FindFirstChild("Head")
+        if head and head:IsA("BasePart") then addOrigin(head.Position, 12) end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root and root:IsA("BasePart") then addOrigin(root.Position, 12) end
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then
+            local handle = tool:FindFirstChild("Handle")
+            if handle and handle:IsA("BasePart") then
+                addOrigin(handle.Position, 15)
+            end
+        end
+    end
+end
+
+local function isAimAligned(origin, direction)
+    if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then
+        return false
+    end
+    local dirMag = direction.Magnitude
+    if dirMag < 1e-3 then return false end
+
+    local nearPlayer = false
+    for i = 1, originCount do
+        if (origin - originPoints[i]).Magnitude <= originRadii[i] then
+            nearPlayer = true
+            break
+        end
+    end
+    if not nearPlayer then return false end
+
+    if lookDir then
+        return (direction / dirMag):Dot(lookDir) > 0.5
+    end
+    return true
+end
+
+-- ─────────────────────────────────────────────────────────────
+-- Hitbox silent aim (M1 / melee)
+-- ─────────────────────────────────────────────────────────────
+local function mergeResults(a, b)
+    if type(b) ~= "table" or #b == 0 then return a end
+    if type(a) ~= "table" then return b end
+    local seen, out = {}, {}
+    for i = 1, #a do seen[a[i]] = true; out[i] = a[i] end
+    for i = 1, #b do
+        if not seen[b[i]] then out[#out + 1] = b[i] end
+    end
+    return out
+end
+
+local function isNearPlayerOrigin(pos)
+    if not originCFrame then return false end
+    return (pos - originCFrame.Position).Magnitude <= 25
+end
+
+local function expandedBoxFor(cf, size)
+    local a = cf.Position - size * 0.5
+    local b = aimPosition - size * 0.5
+    local minPos = Vector3.new(math.min(a.X,b.X), math.min(a.Y,b.Y), math.min(a.Z,b.Z))
+    local maxPos = Vector3.new(math.max(a.X,b.X), math.max(a.Y,b.Y), math.max(a.Z,b.Z))
+    local mid = (minPos + maxPos) * 0.5
+    local newSize = (maxPos - minPos) + Vector3.new(2, 2, 2)
+    return CFrame.new(mid), newSize
+end
+
+-- ─────────────────────────────────────────────────────────────
+-- Hooks
+-- ─────────────────────────────────────────────────────────────
+local oldIndex, oldNamecall
 
 local function onIndex(self, key)
     if self ~= mouse or not State.silentAim or not aimPosition then
         return oldIndex(self, key)
     end
-    if checkcaller and checkcaller() then
-        return oldIndex(self, key)
-    end
     if key == "Hit" then
+        mouseHits = mouseHits + 1
         return hitCFrame
     elseif key == "Target" then
+        mouseHits = mouseHits + 1
         return mouseTarget
     elseif key == "UnitRay" then
+        mouseHits = mouseHits + 1
         if unitRay then return unitRay end
     elseif key == "Origin" then
         if originCFrame then return originCFrame end
@@ -323,27 +547,147 @@ local function onIndex(self, key)
 end
 
 local function onNamecall(self, ...)
-    -- Saída rápida: com silent aim desligado/sem alvo o hook não faz nada.
     if not State.silentAim or not aimPosition or internalCall then
-        return oldNamecall(self, ...)
-    end
-    if checkcaller and checkcaller() then
         return oldNamecall(self, ...)
     end
 
     local method = getNamecall and getNamecall()
+
     if method == "ScreenPointToRay" or method == "ViewportPointToRay" then
-        if self == hookCamera and unitRay then return unitRay end
-    elseif self == Workspace and (method == "FindPartOnRay"
-        or method == "FindPartOnRayWithIgnoreList"
-        or method == "FindPartOnRayWithWhitelist") then
-        if hookTarget and hookTarget.Parent then
-            return hookTarget, aimPosition, Vector3.new(), hookTarget.Material
+        if self == hookCamera and unitRay then
+            rayHits = rayHits + 1
+            return unitRay
         end
+
+    elseif method == "Raycast" then
+        if self == Workspace and aimDir then
+            local origin, direction, params = ...
+            if isAimAligned(origin, direction) then
+                local toTarget = aimPosition - origin
+                if toTarget.Magnitude > 1e-3 then
+                    rayHits = rayHits + 1
+                    return oldNamecall(self, origin, toTarget, params)
+                end
+            end
+        end
+
+    elseif method == "FindPartOnRay"
+        or method == "FindPartOnRayWithIgnoreList"
+        or method == "FindPartOnRayWithWhitelist" then
+        if self == Workspace then
+            local ray = ...
+            if ray and isAimAligned(ray.Origin, ray.Direction) then
+                rayHits = rayHits + 1
+                return hookTarget, aimPosition, aimNormal, hookMaterial
+            end
+        end
+
+    elseif method == "GetPartBoundsInBox" then
+        if self ~= Workspace or not State.hitboxAim then
+            return oldNamecall(self, ...)
+        end
+        local cf, size, params = ...
+        if not isNearPlayerOrigin(cf.Position) then
+            return oldNamecall(self, ...)
+        end
+
+        internalCall = true
+        local ok1, result = pcall(oldNamecall, self, cf, size, params)
+        internalCall = false
+        if not ok1 or type(result) ~= "table" then
+            return oldNamecall(self, ...)
+        end
+
+        local newCF, newSize = expandedBoxFor(cf, size)
+        internalCall = true
+        local ok2, result2 = pcall(function()
+            return Workspace:GetPartBoundsInBox(newCF, newSize, params)
+        end)
+        internalCall = false
+
+        if ok2 and type(result2) == "table" and #result2 > 0 then
+            hitboxHits = hitboxHits + 1
+            return mergeResults(result, result2)
+        end
+        return result
+
+    elseif method == "GetPartBoundsInRadius" then
+        if self ~= Workspace or not State.hitboxAim then
+            return oldNamecall(self, ...)
+        end
+        local pos, radius, params = ...
+        if not isNearPlayerOrigin(pos) then
+            return oldNamecall(self, ...)
+        end
+
+        internalCall = true
+        local ok1, result = pcall(oldNamecall, self, pos, radius, params)
+        internalCall = false
+        if not ok1 or type(result) ~= "table" then
+            return oldNamecall(self, ...)
+        end
+
+        local dist = (aimPosition - pos).Magnitude
+        if dist <= radius + 1 then return result end
+        local newRadius = dist + 2
+
+        internalCall = true
+        local ok2, result2 = pcall(function()
+            return Workspace:GetPartBoundsInRadius(pos, newRadius, params)
+        end)
+        internalCall = false
+
+        if ok2 and type(result2) == "table" and #result2 > 0 then
+            hitboxHits = hitboxHits + 1
+            return mergeResults(result, result2)
+        end
+        return result
+
+    elseif method == "GetPartsInPart" then
+        if self ~= Workspace or not State.hitboxAim then
+            return oldNamecall(self, ...)
+        end
+        local part, params = ...
+        if not part or not part:IsA("BasePart") then
+            return oldNamecall(self, ...)
+        end
+        if not isNearPlayerOrigin(part.Position) then
+            return oldNamecall(self, ...)
+        end
+
+        internalCall = true
+        local ok1, result = pcall(oldNamecall, self, part, params)
+        internalCall = false
+        if not ok1 or type(result) ~= "table" then
+            return oldNamecall(self, ...)
+        end
+
+        local a = part.Position - part.Size * 0.5
+        local b = aimPosition - part.Size * 0.5
+        local minPos = Vector3.new(math.min(a.X,b.X), math.min(a.Y,b.Y), math.min(a.Z,b.Z))
+        local maxPos = Vector3.new(math.max(a.X,b.X), math.max(a.Y,b.Y), math.max(a.Z,b.Z))
+        local mid = (minPos + maxPos) * 0.5
+        local newSize = (maxPos - minPos) + Vector3.new(2, 2, 2)
+
+        internalCall = true
+        local ok2, result2 = pcall(function()
+            return Workspace:GetPartBoundsInBox(CFrame.new(mid), newSize, params)
+        end)
+        internalCall = false
+
+        if ok2 and type(result2) == "table" and #result2 > 0 then
+            hitboxHits = hitboxHits + 1
+            return mergeResults(result, result2)
+        end
+        return result
     end
+
     return oldNamecall(self, ...)
 end
 
+-- ─────────────────────────────────────────────────────────────
+-- Instalação / remoção dos hooks
+-- ─────────────────────────────────────────────────────────────
 local function hookFailed(reason)
     if not N.warnedHook then
         N.warnedHook = true
@@ -358,9 +702,6 @@ local function warnRay(reason)
     end
 end
 
--- __index dispara em TODA leitura de propriedade de QUALQUER instância do
--- jogo (a metatable é compartilhada), então é o hook mais caro. Ele é
--- opcional: só entra se o jogo usar mouse.Hit/UnitRay.
 local function installIndexHook()
     if indexHooked then return true end
     if type(setHook) ~= "function" then
@@ -420,8 +761,6 @@ local function releaseHooks()
 end
 
 local function syncHooks()
-    -- Hook leve (raycast/FindPartOnRay/ScreenPointToRay): sempre ligado
-    -- enquanto o silent aim estiver ativo.
     if State.silentAim and not namecallHooked and not N.namecallBroken then
         local okNc, ncErr = installNamecallHook()
         if not okNc then
@@ -430,7 +769,6 @@ local function syncHooks()
         end
     end
 
-    -- Hook pesado (mouse.Hit/Target/UnitRay): apenas sob demanda.
     if State.silentAim and State.aimMouseHook then
         if not indexHooked and not N.indexBroken then
             local okIdx, idxErr = installIndexHook()
@@ -444,120 +782,230 @@ local function syncHooks()
     end
 end
 
-N.aim = {
-    update = function(dt)
-        frame = frame + 1
+-- ─────────────────────────────────────────────────────────────
+-- Update
+-- ─────────────────────────────────────────────────────────────
+local function clearAim()
+    aimPosition, mouseTarget, hookTarget = nil, nil, nil
+    unitRay, originCFrame, aimDir, aimNormal, lookDir = nil, nil, nil, nil, nil
+    hookCamera, hookMaterial = nil, nil
+    originCount = 0
+end
 
-        if State.silentAim then
-            syncHooks()
-            local t = pickTarget()
-            if t and t.Parent then
-                local predicted = predictedPosition(t)
-                if predicted then
-                    local camera = Workspace.CurrentCamera
-                    aimPosition = predicted
-                    hitCFrame = CFrame.new(predicted)
-                    mouseTarget = t
-                    hookTarget = t
-                    hookCamera = camera
-                    if camera then
-                        originCFrame = camera.CFrame
-                        local dir = predicted - originCFrame.Position
-                        if dir.Magnitude > 1e-3 then
-                            unitRay = Ray.new(originCFrame.Position, dir.Unit)
-                        else
-                            unitRay = nil
-                        end
-                    else
-                        originCFrame, unitRay = nil, nil
-                    end
-                else
-                    target, aimPosition, targetUntil = nil, nil, 0
-                    mouseTarget, hookTarget = nil, nil
-                end
-            else
-                target, aimPosition, targetUntil = nil, nil, 0
-                mouseTarget, hookTarget = nil, nil
-            end
+N.aim = N.aim or {}
 
-            -- Guarda de FPS: se o hook pesado derrubar o jogo, remove só ele e
-            -- mantém o modo raycast. Se nem isso, desliga o silent aim.
-            if indexHooked or namecallHooked then
-                if dt then
-                    local now = os.clock()
-                    if now - slowWindowAt > 8 then
-                        slowFrames, slowWindowAt = 0, now
-                    end
-                    if dt > 1.0 then
-                        slowFrames = slowFrames + 3
-                    elseif dt > 0.35 then
-                        slowFrames = slowFrames + 1
-                    end
-                    dtSum = dtSum + dt
-                    dtCount = dtCount + 1
-                end
+N.aim.getStats = function()
+    return {
+        rayHits    = rayHits,
+        mouseHits  = mouseHits,
+        hitboxHits = hitboxHits,
+        aimFrames  = aimFrames,
+        indexHook  = indexHooked,
+        namecall   = namecallHooked,
+        target     = target and target.Name or nil,
+    }
+end
 
-                local stalled = slowFrames >= 3
-                local avgSlow = false
-                if dtCount >= 30 then
-                    avgSlow = (dtSum / dtCount) > 0.2
-                    dtSum, dtCount = 0, 0
-                end
+N.aim.getSnapshot = function()
+    if not aimPosition or not aimDir or not target or not target.Parent then return nil end
+    return { position = aimPosition, dir = aimDir, target = target }
+end
 
-                -- FPS médio baixo só condena o hook pesado; o modo leve só cai
-                -- em travamento real (frame de 1s+).
-                if stalled or (avgSlow and indexHooked) then
-                    slowFrames, dtSum, dtCount = 0, 0, 0
-                    slowWindowAt = os.clock()
-                    if indexHooked then
-                        releaseIndexHook()
-                        State.aimMouseHook = false
-                        warn("[NOVA] Mouse Hook desativado: __index global pesa demais aqui. Silent aim segue no modo raycast.")
-                    else
-                        releaseHooks()
-                        State.silentAim = false
-                        aimPosition, target = nil, nil
-                        mouseTarget, hookTarget = nil, nil
-                        warn("[NOVA] Silent Aim desativado: travamento detectado neste executor.")
-                    end
-                    if N.render and N.currentCategory then
-                        pcall(N.render, N.currentCategory)
-                    end
-                end
-            else
-                slowFrames, dtSum, dtCount = 0, 0, 0
-            end
+N.aim.resetHooks = function()
+    releaseHooks()
+    N.namecallBroken = nil
+    N.indexBroken = nil
+    N.warnedNoRay = nil
+end
+
+-- ─────────────────────────────────────────────────────────────
+-- Camera snap (skills de fruta)
+-- ─────────────────────────────────────────────────────────────
+local SKILL_KEYS = {
+    [Enum.KeyCode.Z] = true, [Enum.KeyCode.X] = true,
+    [Enum.KeyCode.C] = true, [Enum.KeyCode.V] = true,
+    [Enum.KeyCode.F] = true, [Enum.KeyCode.E] = true,
+}
+local snapHeld = false
+local snapConns = {}
+
+local function bindSnapInputs()
+    if #snapConns > 0 then return end
+    snapConns[#snapConns+1] = UIS.InputBegan:Connect(function(input, gpe)
+        if gpe then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or SKILL_KEYS[input.KeyCode] then
+            snapHeld = true
+        end
+    end)
+    snapConns[#snapConns+1] = UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or SKILL_KEYS[input.KeyCode] then
+            snapHeld = false
+        end
+    end)
+end
+
+local function cameraSnapStep(dt)
+    if not State.cameraSnap or not State.silentAim then return end
+    if not snapHeld then return end
+    local snap = N.aim.getSnapshot and N.aim.getSnapshot()
+    if not snap then return end
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
+    local goal = CFrame.lookAt(cam.CFrame.Position, snap.position)
+    local alpha = math.clamp((tonumber(State.snapStrength) or 60) / 100 * dt * 20, 0, 1)
+    cam.CFrame = cam.CFrame:Lerp(goal, alpha)
+end
+
+bindSnapInputs()
+RunService:BindToRenderStep("NOVA_CamSnap",
+    Enum.RenderPriority.Camera.Value + 1, cameraSnapStep)
+
+N.aim.update = function(dt)
+    frame = frame + 1
+
+    if not State.silentAim then
+        if indexHooked or namecallHooked then releaseHooks() end
+        target, targetUntil = nil, 0
+        clearAim()
+        slowFrames, dtSum, dtCount = 0, 0, 0
+        slowWindowAt = os.clock()
+        rayHits, aimFrames, mouseHits, hitboxHits = 0, 0, 0, 0
+        return
+    end
+
+    syncHooks()
+
+    if aimConfigChanged() then
+        target, targetUntil = nil, 0
+        nextAcquireAt = 0
+        rememberAimConfig()
+    end
+
+    local camera = getCamera()
+    local picked = pickTarget(camera)
+    local predicted = picked and predictedPosition(picked)
+
+    if picked and predicted and camera then
+        target = picked
+        aimPosition = predicted
+        mouseTarget, hookTarget = picked, picked
+        hookMaterial = picked.Material
+        hookCamera = camera
+        originCFrame = camera.CFrame
+        lookDir = originCFrame.LookVector
+
+        local delta = predicted - originCFrame.Position
+        local dist = delta.Magnitude
+        if dist > 1e-3 then
+            aimDir = delta / dist
+            aimNormal = aimDir * -1
+            unitRay = Ray.new(originCFrame.Position, aimDir)
+            hitCFrame = CFrame.lookAt(predicted, predicted + aimDir)
         else
-            -- Remove os hooks quando o silent aim é desligado.
-            if indexHooked or namecallHooked then releaseHooks() end
-            target, aimPosition, targetUntil = nil, nil, 0
-            mouseTarget, hookTarget = nil, nil
+            aimDir, aimNormal, unitRay = nil, nil, nil
+            hitCFrame = CFrame.new(predicted)
+        end
+
+        collectOriginPoints(player.Character)
+
+        aimFrames = aimFrames + 1
+        if not State.aimMouseHook
+            and not N.warnedNoRay
+            and aimFrames > 240
+            and rayHits == 0 and mouseHits == 0 and hitboxHits == 0 then
+            N.warnedNoRay = true
+            warn("[NOVA] Nenhum hook de mira interceptado em ~4s.\n"
+                .. "  - Guns:     ative 'Mouse Hook (heavy)'.\n"
+                .. "  - M1/melee: confirme 'Hitbox Aim' ligado.\n"
+                .. "  - Skills:   use 'Camera Snap'.\n"
+                .. "Veja o card DIAGNOSTICS na aba AIM.")
+        end
+    else
+        target, targetUntil = nil, 0
+        clearAim()
+        aimFrames = 0
+    end
+
+    if indexHooked or namecallHooked then
+        if dt then
+            local now = os.clock()
+            if now - slowWindowAt > 8 then
+                slowFrames, slowWindowAt = 0, now
+            end
+            if dt > 1.0 then
+                slowFrames = slowFrames + 3
+            elseif dt > 0.35 then
+                slowFrames = slowFrames + 1
+            end
+            dtSum = dtSum + dt
+            dtCount = dtCount + 1
+        end
+
+        local stalled = slowFrames >= 3
+        local avgSlow = false
+        if dtCount >= 30 then
+            avgSlow = (dtSum / dtCount) > 0.2
+            dtSum, dtCount = 0, 0
+        end
+
+        if stalled or (avgSlow and indexHooked) then
             slowFrames, dtSum, dtCount = 0, 0, 0
             slowWindowAt = os.clock()
-        end
-
-        if frame % 120 == 0 then
-            for part in pairs(visibilityCache) do
-                if not part.Parent then
-                    visibilityCache[part] = nil
-                end
+            if indexHooked then
+                releaseIndexHook()
+                State.aimMouseHook = false
+                warn("[NOVA] Mouse Hook desativado automaticamente: __index global pesa demais. Silent aim segue via raycast.")
+            else
+                releaseHooks()
+                State.silentAim = false
+                target, aimPosition = nil, nil
+                clearAim()
+                warn("[NOVA] Silent Aim desativado: travamento detectado neste executor.")
+            end
+            if N.render and N.currentCategory then
+                pcall(N.render, N.currentCategory)
             end
         end
-    end,
+    else
+        slowFrames, dtSum, dtCount = 0, 0, 0
+    end
 
-    cleanup = function()
-        releaseHooks()
-        target, aimPosition = nil, nil
-        mouseTarget, hookTarget = nil, nil
-        hookCamera, originCFrame, unitRay = nil, nil, nil
-        slowFrames = 0
-        slowWindowAt = 0
-        dtSum, dtCount = 0, 0
-        targetUntil = 0
-        nextAcquireAt = 0
-        visibilityCache = {}
-        npcCache = {}
-        npcCacheAt = 0
-        pingCache, pingCacheAt = 0, -1e9
-    end,
-}
+    if frame % 120 == 0 then
+        for part in pairs(visibilityCache) do
+            if not part.Parent then
+                visibilityCache[part] = nil
+            end
+        end
+    end
+
+    if frame % 60 == 0 and N.aimStatsLabel and N.aimStatsLabel.Parent then
+        local t = N.aim.getStats()
+        N.aimStatsLabel.Text = string.format(
+            "Ray %d | Mouse %d | Hitbox %d | Frames %d | %s",
+            t.rayHits, t.mouseHits, t.hitboxHits, t.aimFrames, t.target or "-"
+        )
+    end
+end
+
+N.aim.cleanup = function()
+    releaseHooks()
+    target, aimPosition = nil, nil
+    targetUntil = 0
+    nextAcquireAt = 0
+    clearAim()
+    slowFrames, slowWindowAt, dtSum, dtCount = 0, 0, 0, 0
+    rayHits, aimFrames, mouseHits, hitboxHits = 0, 0, 0, 0
+    visibilityCache = {}
+    pingCache, pingCacheAt = 0, -1e9
+    npcSet, npcList = {}, {}
+    npcConnected = false
+    npcPruneAt = 0
+
+    pcall(function()
+        RunService:UnbindFromRenderStep("NOVA_CamSnap")
+    end)
+    for _, c in ipairs(snapConns) do pcall(function() c:Disconnect() end) end
+    snapConns = {}
+end
