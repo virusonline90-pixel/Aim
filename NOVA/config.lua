@@ -16,9 +16,6 @@ N.State = {
     targetNpcs = false,
     maxDistance = 0,
     aimMouseHook = false,
-    hitboxAim = true,
-    cameraSnap = false,
-    snapStrength = 60,
     -- ESP
     playerEsp = false,
     nameEsp = false,

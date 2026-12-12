@@ -8,12 +8,8 @@ function N.render(category)
 
     if category == "Aim" then
         N.Label("AIM", 16, Theme.Text, 30)
-
-        local card = N.Card("SILENT AIM")
+        local card = N.Card("TARGETING")
         N.Toggle("Silent Aim", "silentAim", nil, card)
-        N.Toggle("Hitbox Aim (M1)", "hitboxAim", nil, card)
-        N.Toggle("Camera Snap (skills)", "cameraSnap", nil, card)
-        N.Slider("Snap Strength", "snapStrength", 10, 100, nil, card)
         N.Toggle("Team Check", "teamCheck", nil, card)
         N.Toggle("Wall Check", "wallCheck", nil, card)
         N.Toggle("FOV Check", "fovCheck", nil, card)
@@ -21,42 +17,15 @@ function N.render(category)
         N.Toggle("Target NPCs", "targetNpcs", nil, card)
 
         local card2 = N.Card("TARGET PART")
-        N.Dropdown("TARGET PART", "targetPart",
-            { "Head", "HumanoidRootPart", "UpperTorso", "Torso" }, nil, card2)
-        N.Segmented("PRIORITY", "aimPriority",
-            { "Center", "Distance", "Health" },
-            { "CENTER", "DIST", "HEALTH" }, nil, card2)
+        N.Dropdown("TARGET PART", "targetPart", { "Head", "HumanoidRootPart", "UpperTorso", "Torso" }, nil, card2)
+        N.Segmented("PRIORITY", "aimPriority", { "Center", "Distance", "Health" }, {"CENTER", "DIST", "HEALTH"}, nil, card2)
 
         local card3 = N.Card("ADVANCED")
         N.Slider("Target Lock (frames)", "targetLock", 0, 60, nil, card3)
         N.Slider("Max Distance (0 = off)", "maxDistance", 0, 2000, nil, card3)
         N.Slider("Prediction Time (ms)", "predictionTime", 0, 500, nil, card3)
         N.Toggle("Mouse Hook (heavy)", "aimMouseHook", nil, card3)
-        N.Label("Light = raycast only. Se a mira nao funcionar, veja DIAGNOSTICS.", 9, Theme.Muted, 26, card3)
-
-        local cardDiag = N.Card("DIAGNOSTICS")
-        N.aimStatsLabel = N.Label("Ray 0 | Mouse 0 | Hitbox 0", 9, Theme.Muted, 20, cardDiag)
-        N.Label("Ray → guns. Hitbox → M1. Camera Snap → skills de fruta.", 8, Theme.Muted, 28, cardDiag)
-
-        local btn = N.Create("TextButton", {
-            Size = UDim2.new(1, -3, 0, 34),
-            BackgroundColor3 = Theme.Surface,
-            BorderSizePixel = 0,
-            Text = "Reinstalar hooks",
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.GothamBold,
-            TextSize = 10,
-            AutoButtonColor = false,
-        }, cardDiag)
-        N.Round(btn, 8)
-        btn.Activated:Connect(function()
-            if N.aim and N.aim.resetHooks then
-                N.aim.resetHooks()
-                if N.aimStatsLabel then
-                    N.aimStatsLabel.Text = "hooks reinstalados"
-                end
-            end
-        end)
+        N.Label("Light mode only aims at game raycasts. Enable Mouse Hook if aim does nothing.", 9, Theme.Muted, 26, card3)
 
     elseif category == "ESP" then
         N.Label("ESP", 16, Theme.Text, 30)
